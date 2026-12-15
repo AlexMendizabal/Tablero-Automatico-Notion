@@ -18,12 +18,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   warning, a checkout version with format errors is never replaced (its
   error is always reported), and a git failure falls back to the checkout's
   documents.
+- CLI options `--help` (the help in English) and `--version` (prints the
+  installed version). `--ayuda` and `-h` keep printing the Spanish help, which
+  now also lists these options and `TABLERO_RAMA_BASE`.
 
 ### Changed
 
 - The sync workflow and the README's Action example now run on a push to any
   branch (except `dependabot/**`) and always check out the default branch:
   a push to another branch only wakes the sync up.
+- An unknown CLI option keeps its Spanish message and exit code 1, and adds a
+  line in English that points to `--help`.
 
 ## [2.0.0] - 2026-10-08
 

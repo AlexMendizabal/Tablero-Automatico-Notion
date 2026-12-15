@@ -9,11 +9,12 @@
  * `import.meta`: Jest transpila a CommonJS).
  *
  * Uso:
- *   npx tsx src/entrypoints/cli.ts [--dry-run]
- *   tablero-notion [--dry-run]   (instalado desde npm; compilado en dist/)
+ *   npx tsx src/entrypoints/cli.ts [--dry-run] [--ayuda | --help | --version]
+ *   tablero-notion [--dry-run] [--ayuda | --help | --version]   (instalado desde npm; compilado en dist/)
  */
 import { execFileSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
+import path from 'node:path';
 
 import { sincronizar } from '../app/sincronizar';
 import type { AjustesProyecto } from '../core/ajustes';
@@ -99,15 +100,17 @@ Sync del estado de las features (odd/tasks/*.md) y, si las hay, de las
 tareas (odd/tareas/*.md) hacia Notion.
 
 Uso:
-  npm run sync -- [--dry-run] [--ayuda]
-  npx tsx src/entrypoints/cli.ts [--dry-run] [--ayuda]
-  tablero-notion [--dry-run] [--ayuda]   (instalado desde npm)
+  npm run sync -- [--dry-run] [--ayuda | --help | --version]
+  npx tsx src/entrypoints/cli.ts [--dry-run] [--ayuda | --help | --version]
+  tablero-notion [--dry-run] [--ayuda | --help | --version]   (instalado desde npm)
 
   --dry-run   No escribe en Notion. Sin credenciales, imprime las filas
               calculadas desde el repositorio. Con credenciales, consulta
               Notion en modo lectura e imprime el plan (altas/actualizaciones/
               huérfanas) sin escribir nada.
-  --ayuda     Muestra esta ayuda.
+  --ayuda     Muestra esta ayuda (también -h).
+  --help      Muestra esta ayuda en inglés.
+  --version   Muestra la versión instalada.
 
 Variables de entorno requeridas (salvo con --dry-run):
   NOTION_TOKEN
@@ -119,21 +122,95 @@ Variables de entorno opcionales:
                            se escriben en Notion.
   TABLERO_CARPETA          Carpeta de las Features (por defecto, odd/tasks).
   TABLERO_CARPETA_TAREAS   Carpeta de las Tareas (por defecto, odd/tareas).
+  TABLERO_RAMA_BASE        Rama base de los enlaces "Documento" y de los
+                           contribuyentes (por defecto, main).
 `;
 
+/** La misma ayuda en inglés (`--help`). La salida de una corrida sigue en
+ *  español; lo dice el propio texto. */
+export const HELP = `
+Syncs the status of the features (odd/tasks/*.md) and, if there are any, of
+the tasks (odd/tareas/*.md) to Notion.
+
+Usage:
+  npm run sync -- [--dry-run] [--help | --ayuda | --version]
+  npx tsx src/entrypoints/cli.ts [--dry-run] [--help | --ayuda | --version]
+  tablero-notion [--dry-run] [--help | --ayuda | --version]   (installed from npm)
+
+  --dry-run   Never writes to Notion. Without credentials, prints the rows
+              computed from the repository. With credentials, reads Notion
+              and prints the plan (creations, updates, orphans) without
+              writing anything.
+  --help      Shows this help.
+  --ayuda     Shows this help in Spanish (also -h).
+  --version   Prints the installed version.
+
+The console output of a sync is in Spanish. BOARD_LANGUAGE only sets the
+language of the Notion board.
+
+Required environment variables (except with --dry-run):
+  NOTION_TOKEN
+  NOTION_TABLERO_DB_ID
+
+Optional environment variables:
+  BOARD_LANGUAGE           Language of the Notion board: "es" (default) or "en".
+  NOTION_TAREAS_DB_ID      Notion database of the Tasks. Without it, Tasks are
+                           not written to Notion.
+  TABLERO_CARPETA          Folder of the Features (default: odd/tasks).
+  TABLERO_CARPETA_TAREAS   Folder of the Tasks (default: odd/tareas).
+  TABLERO_RAMA_BASE        Base branch of the "Document" links and of the
+                           contributors (default: main).
+`;
+
+/** Qué pide la línea de comandos. */
+export type AccionCli =
+    | { tipo: 'ayuda'; idioma: Idioma }
+    | { tipo: 'version' }
+    | { tipo: 'desconocidas'; opciones: string[] }
+    | { tipo: 'sincronizar'; dryRun: boolean };
+
+const BANDERAS_AYUDA: Record<string, Idioma> = { '--ayuda': 'es', '-h': 'es', '--help': 'en' };
+const OPCIONES_CONOCIDAS = new Set([...Object.keys(BANDERAS_AYUDA), '--version', '--dry-run']);
+
+/** Interpreta los argumentos, en este orden de precedencia: la ayuda (la
+ *  primera bandera de ayuda elige el idioma: `--help` inglés, `--ayuda` y
+ *  `-h` español), `--version`, las opciones desconocidas y, si no hubo
+ *  nada de eso, la sincronización. */
+export function interpretarArgumentos(argumentos: string[]): AccionCli {
+    const ayuda = argumentos.find((a) => Object.hasOwn(BANDERAS_AYUDA, a));
+    if (ayuda !== undefined) return { tipo: 'ayuda', idioma: BANDERAS_AYUDA[ayuda] };
+    if (argumentos.includes('--version')) return { tipo: 'version' };
+    const desconocidas = argumentos.filter((a) => !OPCIONES_CONOCIDAS.has(a));
+    if (desconocidas.length > 0) return { tipo: 'desconocidas', opciones: desconocidas };
+    return { tipo: 'sincronizar', dryRun: argumentos.includes('--dry-run') };
+}
+
+/** Versión del paquete, leída de su `package.json`: dos niveles arriba de
+ *  este archivo, tanto en `src/entrypoints/` (tsx) como en
+ *  `dist/entrypoints/` (paquete de npm y GitHub Action). */
+function leerVersionPaquete(): string {
+    const rutaPaquete = path.join(__dirname, '..', '..', 'package.json');
+    return (JSON.parse(readFileSync(rutaPaquete, 'utf8')) as { version: string }).version;
+}
+
 function principal(argumentos: string[]): void {
-    if (argumentos.includes('--ayuda') || argumentos.includes('-h')) {
-        console.log(AYUDA);
+    const accion = interpretarArgumentos(argumentos);
+    if (accion.tipo === 'ayuda') {
+        console.log(accion.idioma === 'en' ? HELP : AYUDA);
         process.exit(0);
     }
-
-    const dryRun = argumentos.includes('--dry-run');
-    const desconocidos = argumentos.filter((a) => !['--dry-run', '--ayuda', '-h'].includes(a));
-    if (desconocidos.length > 0) {
-        console.error(`Opción desconocida: ${desconocidos.join(', ')}`);
+    if (accion.tipo === 'version') {
+        console.log(leerVersionPaquete());
+        process.exit(0);
+    }
+    if (accion.tipo === 'desconocidas') {
+        const lista = accion.opciones.join(', ');
+        console.error(`Opción desconocida: ${lista}`);
         console.error('Usá --ayuda para ver las opciones disponibles.');
+        console.error(`Unknown option: ${lista}. Use --help to see the available options.`);
         process.exit(1);
     }
+    const { dryRun } = accion;
 
     const raizRepo = process.cwd();
     const ejecutar: EjecutarComando = (comando, args) =>
