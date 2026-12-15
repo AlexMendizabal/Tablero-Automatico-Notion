@@ -1,11 +1,17 @@
 /**
  * @jest-environment node
  *
- * Tests del punto de entrada de la CLI: la detección de ejecución directa y
- * el texto de "--ayuda". Importar el módulo NO debe ejecutar `principal()`
- * (Jest corre con su propio `process.argv[1]`).
+ * Tests del punto de entrada de la CLI: la detección de ejecución directa, la
+ * interpretación de los argumentos y los textos de "--ayuda" y "--help".
+ * Importar el módulo NO debe ejecutar `principal()` (Jest corre con su propio
+ * `process.argv[1]`); el CLI real se prueba en un proceso aparte.
  */
-import { AYUDA, componerDependencias, esInvocacionDirecta } from '../../src/entrypoints/cli';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { AYUDA, HELP, componerDependencias, esInvocacionDirecta, interpretarArgumentos } from '../../src/entrypoints/cli';
 import type { FetchInyectado } from '../../src/ports/notion';
 import type { EjecutarComando } from '../../src/ports/sincronizar';
 import { autorCommit, crearEjecutarFalso } from '../helpers/fixtures';
@@ -79,6 +85,134 @@ describe('AYUDA', () => {
         expect(AYUDA).toContain('npx tsx src/entrypoints/cli.ts');
         expect(AYUDA).not.toContain('sync-tablero-features');
     });
+
+    test('documenta --help, --version y todas las variables de entorno', () => {
+        for (const texto of ['--ayuda', '-h', '--help', '--version', '--dry-run', 'TABLERO_RAMA_BASE']) {
+            expect(AYUDA).toContain(texto);
+        }
+    });
+});
+
+describe('HELP (English help)', () => {
+    test('documents every option and environment variable in English', () => {
+        for (const texto of [
+            'Usage:',
+            'tablero-notion',
+            '--dry-run',
+            '--help',
+            '--ayuda',
+            '--version',
+            'NOTION_TOKEN',
+            'NOTION_TABLERO_DB_ID',
+            'BOARD_LANGUAGE',
+            'NOTION_TAREAS_DB_ID',
+            'TABLERO_CARPETA',
+            'TABLERO_CARPETA_TAREAS',
+            'TABLERO_RAMA_BASE',
+        ]) {
+            expect(HELP).toContain(texto);
+        }
+        expect(HELP).not.toContain('Uso:');
+    });
+
+    test('says that the sync output stays in Spanish', () => {
+        expect(HELP).toContain('console output of a sync is in Spanish');
+    });
+});
+
+describe('interpretarArgumentos', () => {
+    test('--help pide la ayuda en inglés', () => {
+        expect(interpretarArgumentos(['--help'])).toEqual({ tipo: 'ayuda', idioma: 'en' });
+    });
+
+    test('--ayuda y -h siguen pidiendo la ayuda en español', () => {
+        expect(interpretarArgumentos(['--ayuda'])).toEqual({ tipo: 'ayuda', idioma: 'es' });
+        expect(interpretarArgumentos(['-h'])).toEqual({ tipo: 'ayuda', idioma: 'es' });
+    });
+
+    test('con dos banderas de ayuda, la primera elige el idioma', () => {
+        expect(interpretarArgumentos(['--ayuda', '--help'])).toEqual({ tipo: 'ayuda', idioma: 'es' });
+        expect(interpretarArgumentos(['--help', '-h'])).toEqual({ tipo: 'ayuda', idioma: 'en' });
+    });
+
+    test('--version pide la versión', () => {
+        expect(interpretarArgumentos(['--version'])).toEqual({ tipo: 'version' });
+    });
+
+    test('la ayuda gana a --version y a las opciones desconocidas, como antes', () => {
+        expect(interpretarArgumentos(['--version', '--help'])).toEqual({ tipo: 'ayuda', idioma: 'en' });
+        expect(interpretarArgumentos(['--ayuda', '--desconocida'])).toEqual({ tipo: 'ayuda', idioma: 'es' });
+    });
+
+    test('--version gana a las opciones desconocidas y a --dry-run', () => {
+        expect(interpretarArgumentos(['--dry-run', '--version', '--x'])).toEqual({ tipo: 'version' });
+    });
+
+    test('--dry-run y la corrida sin argumentos siguen sincronizando', () => {
+        expect(interpretarArgumentos(['--dry-run'])).toEqual({ tipo: 'sincronizar', dryRun: true });
+        expect(interpretarArgumentos([])).toEqual({ tipo: 'sincronizar', dryRun: false });
+    });
+
+    test('las opciones desconocidas se informan todas, sin las conocidas', () => {
+        expect(interpretarArgumentos(['--foo', '--dry-run', '-x'])).toEqual({
+            tipo: 'desconocidas',
+            opciones: ['--foo', '-x'],
+        });
+    });
+});
+
+describe('CLI real (proceso aparte)', () => {
+    const raiz = path.resolve(__dirname, '..', '..');
+    const cli = path.join(raiz, 'src', 'entrypoints', 'cli.ts');
+    const tsx = require.resolve('tsx/cli');
+    const versionPaquete = (JSON.parse(readFileSync(path.join(raiz, 'package.json'), 'utf8')) as { version: string })
+        .version;
+    let directorioVacio: string;
+
+    beforeAll(() => {
+        // Sin .env ni documentos: ninguna de estas corridas debe sincronizar.
+        directorioVacio = mkdtempSync(path.join(tmpdir(), 'tablero-cli-'));
+    });
+
+    afterAll(() => {
+        rmSync(directorioVacio, { recursive: true, force: true });
+    });
+
+    function correr(...argumentos: string[]) {
+        const entorno = { ...process.env };
+        for (const variable of Object.keys(entorno)) {
+            if (/^(NOTION_|TABLERO_|BOARD_LANGUAGE$)/.test(variable)) delete entorno[variable];
+        }
+        const resultado = spawnSync(process.execPath, [tsx, cli, ...argumentos], {
+            cwd: directorioVacio,
+            encoding: 'utf8',
+            env: entorno,
+        });
+        return { codigo: resultado.status, stdout: resultado.stdout, stderr: resultado.stderr };
+    }
+
+    test('--help imprime la ayuda en inglés y sale con 0', () => {
+        expect(correr('--help')).toEqual({ codigo: 0, stdout: `${HELP}\n`, stderr: '' });
+    }, 60_000);
+
+    test('--ayuda sigue imprimiendo la ayuda en español y sale con 0', () => {
+        expect(correr('--ayuda')).toEqual({ codigo: 0, stdout: `${AYUDA}\n`, stderr: '' });
+    }, 60_000);
+
+    test('--version imprime la versión del package.json y sale con 0', () => {
+        expect(correr('--version')).toEqual({ codigo: 0, stdout: `${versionPaquete}\n`, stderr: '' });
+    }, 60_000);
+
+    test('una opción desconocida mantiene el mensaje en español, suma una pista en inglés y sale con 1', () => {
+        expect(correr('--foo')).toEqual({
+            codigo: 1,
+            stdout: '',
+            stderr:
+                'Opción desconocida: --foo\n' +
+                'Usá --ayuda para ver las opciones disponibles.\n' +
+                'Unknown option: --foo. Use --help to see the available options.\n',
+        });
+    }, 60_000);
 });
 
 describe('componerDependencias — contribuyentes', () => {

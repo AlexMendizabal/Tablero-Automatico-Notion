@@ -288,6 +288,11 @@ body rewritten, and which would be orphaned — without writing anything yet.
 non-zero code if any document had a format error or any slug is duplicated
 in Notion, even if the rest of the features synced without problems.
 
+**Help and version**: `--help` shows the help in English, `--ayuda` (or
+`-h`) shows it in Spanish, and `--version` prints the installed version (for
+example, `npx tablero-notion --version`). The rest of the console output is
+in Spanish.
+
 ## Automation
 
 > In this template repository the workflow is **disabled**, so it does not

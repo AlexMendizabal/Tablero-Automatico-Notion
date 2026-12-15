@@ -299,6 +299,10 @@ código de salida distinto de cero si hubo algún error de formato en un
 documento o algún slug duplicado en Notion, aunque el resto de las features
 se haya sincronizado sin problemas.
 
+**Ayuda y versión**: `--ayuda` (o `-h`) muestra la ayuda en español,
+`--help` la muestra en inglés y `--version` imprime la versión instalada
+(por ejemplo, `npx tablero-notion --version`).
+
 ## Automatización
 
 > En este repositorio plantilla el workflow está **desactivado**, para que no
