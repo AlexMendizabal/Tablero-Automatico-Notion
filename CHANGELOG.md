@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-15
+
+Live progress from branches, and a CLI that answers `--help` and `--version`.
+
 ### Added
 
 - Live progress from branches: each feature and task document is published
@@ -27,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The sync workflow and the README's Action example now run on a push to any
   branch (except `dependabot/**`) and always check out the default branch:
   a push to another branch only wakes the sync up.
+- `README.md` is now the Spanish README, and the English one moved to
+  `README.en.md` (before, `README.md` was English and `README.es.md`
+  Spanish). The npm package ships both.
 - An unknown CLI option keeps its Spanish message and exit code 1, and adds a
   line in English that points to `--help`.
 
@@ -186,7 +193,8 @@ package.
   requests.
 - Example feature document (`odd/tasks/ejemplo-feature.md`) and test suite.
 
-[Unreleased]: https://github.com/AlexMendizabal/Tablero-Automatico-Notion/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/AlexMendizabal/Tablero-Automatico-Notion/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/AlexMendizabal/Tablero-Automatico-Notion/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/AlexMendizabal/Tablero-Automatico-Notion/compare/v1.1.0...v2.0.0
 [1.1.0]: https://github.com/AlexMendizabal/Tablero-Automatico-Notion/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/AlexMendizabal/Tablero-Automatico-Notion/releases/tag/v1.0.0
