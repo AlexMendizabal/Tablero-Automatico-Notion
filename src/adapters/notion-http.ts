@@ -320,9 +320,10 @@ export function crearClienteNotion(
             const db = await pedir('POST', '/databases', false, cuerpo);
             const databaseId = db.id;
             if (!databaseId) throw new Error('Notion creó la base pero no devolvió su id.');
-            const fuentes = db.data_sources ?? [];
-            const dataSourceId = fuentes.length > 0 ? fuentes[0].id : await this.obtenerDataSourceId(databaseId);
-            return { databaseId, dataSourceId };
+            // Sin data_sources en la respuesta no se lee nada acá: una falla
+            // en esa segunda llamada parecería "no se creó" cuando la base ya
+            // existe. Lo resuelve quien llama (ver el puerto).
+            return { databaseId, dataSourceId: db.data_sources?.[0]?.id };
         },
 
         async obtenerEsquema(dataSourceId) {

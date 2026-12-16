@@ -41,6 +41,8 @@ export interface ClienteNotion {
     reescribirCuerpo(pageId: string, tareas: TareaDocumento[]): Promise<void>;
     /** Crea una base (con su primer data source y su primera vista) como
      *  hija de una página. Escritura NO idempotente: solo un 429 se
-     *  reintenta. */
-    crearBase(cuerpo: CuerpoCrearBase): Promise<{ databaseId: string; dataSourceId: string }>;
+     *  reintenta. Hace una sola llamada: si la respuesta no trae el data
+     *  source, `dataSourceId` queda `undefined` y quien llama lo lee con
+     *  `obtenerDataSourceId`, sabiendo que la base ya existe. */
+    crearBase(cuerpo: CuerpoCrearBase): Promise<{ databaseId: string; dataSourceId: string | undefined }>;
 }

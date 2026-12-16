@@ -182,10 +182,10 @@ describe('inicializar — archivos del repositorio', () => {
 
         await inicializar({ paginaPadre: PAGINA, conTareas: false }, p.dependencias);
 
-        const ejemplo = p.archivos.get('odd/tasks/ejemplo-feature.md') ?? '';
+        const ejemplo = p.archivos.get('odd/tasks/example-feature.md') ?? '';
         expect(ejemplo).toContain('branches:');
         expect(ejemplo).toContain('## Tasks');
-        expect(parsearDocumento('ejemplo-feature', ejemplo).ok).toBe(true);
+        expect(parsearDocumento('example-feature', ejemplo).ok).toBe(true);
         expect(p.archivos.get(WORKFLOW)).toContain('board-language: en');
     });
 
@@ -283,6 +283,101 @@ describe('inicializar — errores (sale con 1)', () => {
 
         expect(codigo).toBe(1);
         expect(textoDe(p.errores)).toContain('Slug');
+        expect(p.escritos).toEqual([]);
+    });
+});
+
+describe('inicializar — fallas después de crear una base (advisories del verificador)', () => {
+    test('si falla Tareas, dice cómo no duplicar la base de Features ya creada', async () => {
+        const p = preparar({ fallaCreacion: 2 });
+
+        await inicializar({ paginaPadre: PAGINA, conTareas: true }, p.dependencias);
+
+        const errores = textoDe(p.errores);
+        expect(errores).toContain(
+            `La base "Tablero de features" ya quedó creada (${'db1'.padEnd(32, '0')}): ` +
+                'borrala en Notion antes de volver a correr init, para no duplicarla.',
+        );
+    });
+
+    test('si falla la lectura del esquema, el error nombra la base y su ID', async () => {
+        const p = preparar();
+        p.dependencias.crearClienteNotion = () => {
+            const base = preparar().dependencias.crearClienteNotion('x');
+            return { ...base, obtenerEsquema: () => Promise.reject(new Error('lectura falló')) };
+        };
+
+        const codigo = await inicializar({ paginaPadre: PAGINA, conTareas: false }, p.dependencias);
+
+        expect(codigo).toBe(1);
+        const errores = textoDe(p.errores);
+        expect(errores).toContain('No se pudo leer el esquema de la base "Tablero de features": lectura falló');
+        expect(errores).toContain(`ya quedó creada (${'db1'.padEnd(32, '0')})`);
+    });
+
+    test('si falla escribir un archivo, sale con 1 pero igual imprime los próximos pasos', async () => {
+        const p = preparar();
+        p.dependencias.archivos = {
+            existe: () => false,
+            escribir: (ruta) => {
+                if (ruta === WORKFLOW) throw new Error('EACCES');
+                p.escritos.push(ruta);
+            },
+        };
+
+        const codigo = await inicializar({ paginaPadre: PAGINA, conTareas: false }, p.dependencias);
+
+        expect(codigo).toBe(1);
+        expect(textoDe(p.errores)).toContain(`No se pudo escribir ${WORKFLOW}: EACCES`);
+        expect(p.escritos).toEqual(['odd/tasks/ejemplo-feature.md']);
+        expect(textoDe(p.salida)).toContain(`NOTION_TABLERO_DB_ID=${'db1'.padEnd(32, '0')}`);
+    });
+
+    test('en inglés el documento de ejemplo se llama example-feature.md', async () => {
+        const p = preparar({ boardLanguage: 'en' });
+
+        await inicializar({ paginaPadre: PAGINA, conTareas: false }, p.dependencias);
+
+        expect(p.escritos).toEqual([WORKFLOW, 'odd/tasks/example-feature.md']);
+    });
+});
+
+describe('inicializar — data source que Notion no devuelve al crear (review R3)', () => {
+    test('lo lee de la base creada y sigue', async () => {
+        const p = preparar();
+        const base = p.dependencias.crearClienteNotion('x');
+        const leidos: string[] = [];
+        p.dependencias.crearClienteNotion = () => ({
+            ...base,
+            crearBase: async (cuerpo) => ({ ...(await base.crearBase(cuerpo)), dataSourceId: undefined }),
+            obtenerDataSourceId: async (databaseId) => {
+                leidos.push(databaseId);
+                return 'ds-1';
+            },
+        });
+
+        const codigo = await inicializar({ paginaPadre: PAGINA, conTareas: false }, p.dependencias);
+
+        expect(codigo).toBe(0);
+        expect(leidos).toEqual(['db1'.padEnd(32, '0')]);
+    });
+
+    test('si esa lectura falla, avisa que la base ya quedó creada', async () => {
+        const p = preparar();
+        const base = p.dependencias.crearClienteNotion('x');
+        p.dependencias.crearClienteNotion = () => ({
+            ...base,
+            crearBase: async (cuerpo) => ({ ...(await base.crearBase(cuerpo)), dataSourceId: undefined }),
+            obtenerDataSourceId: () => Promise.reject(new Error('timeout')),
+        });
+
+        const codigo = await inicializar({ paginaPadre: PAGINA, conTareas: false }, p.dependencias);
+
+        expect(codigo).toBe(1);
+        const errores = textoDe(p.errores);
+        expect(errores).toContain('No se pudo leer el esquema de la base "Tablero de features": timeout');
+        expect(errores).toContain(`ya quedó creada (${'db1'.padEnd(32, '0')})`);
+        expect(errores).not.toContain('compartida con la integración');
         expect(p.escritos).toEqual([]);
     });
 });

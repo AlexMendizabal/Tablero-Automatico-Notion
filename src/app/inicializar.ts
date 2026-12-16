@@ -39,7 +39,6 @@ export interface DependenciasInicializar {
 }
 
 export const RUTA_WORKFLOW = '.github/workflows/tablero-notion.yml';
-const NOMBRE_EJEMPLO = 'ejemplo-feature.md';
 
 // ---------------------------------------------------------------------------
 // Textos
@@ -55,6 +54,10 @@ interface TextosInit {
     errorNotion(titulo: string, detalle: string): string;
     pistaCompartir: string;
     esquemaInvalido(titulo: string, columnas: string): string;
+    errorLectura(titulo: string, detalle: string): string;
+    yaCreada(titulo: string, id: string): string;
+    errorEscritura(ruta: string, detalle: string): string;
+    nombreEjemplo: string;
     archivoCreado(ruta: string): string;
     archivoExistente(ruta: string): string;
     proximosPasos: string;
@@ -80,6 +83,11 @@ const TEXTOS: Readonly<Record<Idioma, TextosInit>> = {
             'y que la integración tenga permiso para insertar contenido.',
         esquemaInvalido: (titulo, columnas) =>
             `La base "${titulo}" se creó, pero su esquema no coincide con el que espera el sync: ${columnas}`,
+        errorLectura: (titulo, detalle) => `No se pudo leer el esquema de la base "${titulo}": ${detalle}`,
+        yaCreada: (titulo, id) =>
+            `La base "${titulo}" ya quedó creada (${id}): borrala en Notion antes de volver a correr init, para no duplicarla.`,
+        errorEscritura: (ruta, detalle) => `No se pudo escribir ${ruta}: ${detalle}`,
+        nombreEjemplo: 'ejemplo-feature.md',
         archivoCreado: (ruta) => `Creado: ${ruta}`,
         archivoExistente: (ruta) => `Ya existe ${ruta}: no se modifica.`,
         proximosPasos: 'Próximos pasos:',
@@ -114,6 +122,11 @@ ramas: ["feat/ejemplo*"]
             'and that the integration can insert content.',
         esquemaInvalido: (titulo, columnas) =>
             `The database "${titulo}" was created, but its schema does not match what the sync expects: ${columnas}`,
+        errorLectura: (titulo, detalle) => `Could not read the schema of the database "${titulo}": ${detalle}`,
+        yaCreada: (titulo, id) =>
+            `The database "${titulo}" was already created (${id}): delete it in Notion before running init again, so it is not duplicated.`,
+        errorEscritura: (ruta, detalle) => `Could not write ${ruta}: ${detalle}`,
+        nombreEjemplo: 'example-feature.md',
         archivoCreado: (ruta) => `Created: ${ruta}`,
         archivoExistente: (ruta) => `${ruta} already exists: left unchanged.`,
         proximosPasos: 'Next steps:',
@@ -184,13 +197,28 @@ ${entradas.join('\n')}
 `;
 }
 
-function escribirSiNoExiste(dependencias: DependenciasInicializar, textos: TextosInit, ruta: string, contenido: string) {
-    if (dependencias.archivos.existe(ruta)) {
-        dependencias.log(textos.archivoExistente(ruta));
-        return;
+const mensajeDe = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** Escribe el archivo si no existe. `false` si la escritura falló (ya
+ *  informado). */
+function escribirSiNoExiste(
+    dependencias: DependenciasInicializar,
+    textos: TextosInit,
+    ruta: string,
+    contenido: string,
+): boolean {
+    try {
+        if (dependencias.archivos.existe(ruta)) {
+            dependencias.log(textos.archivoExistente(ruta));
+            return true;
+        }
+        dependencias.archivos.escribir(ruta, contenido);
+    } catch (error) {
+        dependencias.error(textos.errorEscritura(ruta, mensajeDe(error)));
+        return false;
     }
-    dependencias.archivos.escribir(ruta, contenido);
     dependencias.log(textos.archivoCreado(ruta));
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -204,7 +232,7 @@ function describirProblemas(problemas: PropiedadInvalida[]): string {
 }
 
 /** Crea una base y valida el esquema que Notion devuelve. `null` si falló
- *  (ya informado). */
+ *  (ya informado; si la base llegó a crearse, también cómo no duplicarla). */
 async function crearYValidar<C extends string>(
     cliente: ClienteNotion,
     dependencias: DependenciasInicializar,
@@ -214,7 +242,7 @@ async function crearYValidar<C extends string>(
 ): Promise<{ databaseId: string; dataSourceId: string } | null> {
     const { esquema, titulo, idioma, paginaPadreId } = entidad;
     dependencias.log(textos.creando(titulo));
-    let creada: { databaseId: string; dataSourceId: string };
+    let creada: { databaseId: string; dataSourceId: string | undefined };
     try {
         creada = await cliente.crearBase(
             construirCuerpoCrearBase(esquema, idioma, {
@@ -224,7 +252,7 @@ async function crearYValidar<C extends string>(
             }),
         );
     } catch (error) {
-        dependencias.error(textos.errorNotion(titulo, error instanceof Error ? error.message : String(error)));
+        dependencias.error(textos.errorNotion(titulo, mensajeDe(error)));
         dependencias.error(textos.pistaCompartir);
         return null;
     }
@@ -232,16 +260,28 @@ async function crearYValidar<C extends string>(
 
     const destinos: Partial<Record<C, string>> = {};
     if (relacion) destinos[relacion.clave] = relacion.dataSourceId;
-    const problemas = validarEsquemaEntidad(esquema, await cliente.obtenerEsquema(creada.dataSourceId), idioma, destinos);
-    if (problemas.length > 0) {
-        dependencias.error(textos.esquemaInvalido(titulo, describirProblemas(problemas)));
+    // Desde acá la base ya existe: toda falla avisa cómo no duplicarla.
+    let dataSourceId: string;
+    let problemas: PropiedadInvalida[];
+    try {
+        dataSourceId = creada.dataSourceId ?? (await cliente.obtenerDataSourceId(creada.databaseId));
+        problemas = validarEsquemaEntidad(esquema, await cliente.obtenerEsquema(dataSourceId), idioma, destinos);
+    } catch (error) {
+        dependencias.error(textos.errorLectura(titulo, mensajeDe(error)));
+        dependencias.error(textos.yaCreada(titulo, creada.databaseId));
         return null;
     }
-    return creada;
+    if (problemas.length > 0) {
+        dependencias.error(textos.esquemaInvalido(titulo, describirProblemas(problemas)));
+        dependencias.error(textos.yaCreada(titulo, creada.databaseId));
+        return null;
+    }
+    return { databaseId: creada.databaseId, dataSourceId };
 }
 
 /** Corre `init`. Devuelve el código de salida: 0 si se crearon y validaron
- *  todas las bases pedidas, 1 si no. */
+ *  todas las bases pedidas y se escribieron los archivos, 1 si no. Con las
+ *  bases creadas, los próximos pasos se imprimen aunque falle un archivo. */
 export async function inicializar(opciones: OpcionesInicializar, dependencias: DependenciasInicializar): Promise<number> {
     // Errores de configuración: antes de cualquier llamada a Notion. El
     // token primero, porque carga el .env de donde puede salir el idioma.
@@ -264,49 +304,56 @@ export async function inicializar(opciones: OpcionesInicializar, dependencias: D
     }
 
     const cliente = dependencias.crearClienteNotion(token);
-    try {
-        const features = await crearYValidar(cliente, dependencias, textos, {
-            esquema: ESQUEMA_FEATURE,
-            titulo: textos.tituloFeatures,
-            idioma,
-            paginaPadreId: padre.id,
-        });
-        if (!features) return 1;
+    const features = await crearYValidar(cliente, dependencias, textos, {
+        esquema: ESQUEMA_FEATURE,
+        titulo: textos.tituloFeatures,
+        idioma,
+        paginaPadreId: padre.id,
+    });
+    if (!features) return 1;
 
-        let tareas: { databaseId: string } | null = null;
-        if (opciones.conTareas) {
-            tareas = await crearYValidar(
-                cliente,
-                dependencias,
-                textos,
-                { esquema: ESQUEMA_TAREA, titulo: textos.tituloTareas, idioma, paginaPadreId: padre.id },
-                { clave: 'feature', dataSourceId: features.dataSourceId },
-            );
-            if (!tareas) return 1;
+    let tareas: { databaseId: string } | null = null;
+    if (opciones.conTareas) {
+        tareas = await crearYValidar(
+            cliente,
+            dependencias,
+            textos,
+            { esquema: ESQUEMA_TAREA, titulo: textos.tituloTareas, idioma, paginaPadreId: padre.id },
+            { clave: 'feature', dataSourceId: features.dataSourceId },
+        );
+        if (!tareas) {
+            dependencias.error(textos.yaCreada(textos.tituloFeatures, features.databaseId));
+            return 1;
         }
-
-        const { ajustes } = dependencias;
-        escribirSiNoExiste(dependencias, textos, RUTA_WORKFLOW, contenidoWorkflow(ajustes, idioma, opciones.conTareas));
-        escribirSiNoExiste(dependencias, textos, `${ajustes.carpetaFeatures}/${NOMBRE_EJEMPLO}`, textos.ejemplo);
-
-        const variables = [`NOTION_TABLERO_DB_ID=${features.databaseId}`];
-        const secrets = ['gh secret set NOTION_TOKEN', `gh secret set NOTION_TABLERO_DB_ID --body ${features.databaseId}`];
-        if (tareas) {
-            variables.push(`NOTION_TAREAS_DB_ID=${tareas.databaseId}`);
-            secrets.push(`gh secret set NOTION_TAREAS_DB_ID --body ${tareas.databaseId}`);
-        }
-        if (idioma !== 'es') variables.push(`BOARD_LANGUAGE=${idioma}`);
-        dependencias.log('');
-        dependencias.log(textos.proximosPasos);
-        dependencias.log(textos.pasoEnv);
-        for (const linea of variables) dependencias.log(`   ${linea}`);
-        dependencias.log(textos.pasoDryRun);
-        dependencias.log(textos.pasoSecrets);
-        for (const linea of secrets) dependencias.log(`   ${linea}`);
-        return 0;
-    } catch (error) {
-        // Una lectura del esquema que falla después de crear la base.
-        dependencias.error(error instanceof Error ? error.message : String(error));
-        return 1;
     }
+
+    const { ajustes } = dependencias;
+    const workflowOk = escribirSiNoExiste(
+        dependencias,
+        textos,
+        RUTA_WORKFLOW,
+        contenidoWorkflow(ajustes, idioma, opciones.conTareas),
+    );
+    const ejemploOk = escribirSiNoExiste(
+        dependencias,
+        textos,
+        `${ajustes.carpetaFeatures}/${textos.nombreEjemplo}`,
+        textos.ejemplo,
+    );
+
+    const variables = [`NOTION_TABLERO_DB_ID=${features.databaseId}`];
+    const secrets = ['gh secret set NOTION_TOKEN', `gh secret set NOTION_TABLERO_DB_ID --body ${features.databaseId}`];
+    if (tareas) {
+        variables.push(`NOTION_TAREAS_DB_ID=${tareas.databaseId}`);
+        secrets.push(`gh secret set NOTION_TAREAS_DB_ID --body ${tareas.databaseId}`);
+    }
+    if (idioma !== 'es') variables.push(`BOARD_LANGUAGE=${idioma}`);
+    dependencias.log('');
+    dependencias.log(textos.proximosPasos);
+    dependencias.log(textos.pasoEnv);
+    for (const linea of variables) dependencias.log(`   ${linea}`);
+    dependencias.log(textos.pasoDryRun);
+    dependencias.log(textos.pasoSecrets);
+    for (const linea of secrets) dependencias.log(`   ${linea}`);
+    return workflowOk && ejemploOk ? 0 : 1;
 }

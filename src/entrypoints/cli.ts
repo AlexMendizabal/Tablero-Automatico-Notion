@@ -119,7 +119,7 @@ Crear el tablero (una sola vez):
               (compartida con la integración), escribe el workflow
               .github/workflows/tablero-notion.yml y un documento de ejemplo
               sin pisar archivos existentes, e imprime los próximos pasos.
-              Necesita NOTION_TOKEN.
+              Necesita NOTION_TOKEN. Sus mensajes siguen BOARD_LANGUAGE.
   --with-tasks  Con init: crea también la base de Tareas.
 
 Variables de entorno requeridas (salvo con --dry-run):
