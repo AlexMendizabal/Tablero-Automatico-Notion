@@ -22,7 +22,7 @@ ramas: ["feat/init-command*", "feat/init-*"]
 
 - [x] **T1 — Cuerpo de creación de la base**: función pura que arma el cuerpo de `POST /v1/databases` a partir del esquema de una entidad y un idioma (tipos de propiedad, opciones de estado, relación de Tareas). Specs S1, S2. Ruta: inline.
 - [x] **T2 — Adaptador de Notion**: `crearBase` en el puerto y en el adaptador HTTP (escritura no idempotente, sin reintento salvo 429), que devuelve el ID de la base y el de su data source. Specs S1-S3. Ruta: inline.
-- [ ] **T3 — Orquestación de init**: crear Features (y Tareas), validar los esquemas creados, escribir el workflow y el documento de ejemplo sin pisar nada, imprimir los próximos pasos; errores según S6. Specs S3-S6. Ruta: inline.
+- [x] **T3 — Orquestación de init**: crear Features (y Tareas), validar los esquemas creados, escribir el workflow y el documento de ejemplo sin pisar nada, imprimir los próximos pasos; errores según S6. Specs S3-S6. Ruta: inline.
 - [ ] **T4 — CLI y documentación**: subcomando `init`, ayuda en español e inglés, README.md, README.en.md, CHANGELOG. Specs S6-S8. Ruta: inline.
 - [ ] **QA1 — Corrida real**: `init --with-tasks` contra una página de prueba en el Notion del usuario; después `--dry-run` y un sync real contra las bases creadas. Specs S1-S5.
 
