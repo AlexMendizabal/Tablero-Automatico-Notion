@@ -335,3 +335,10 @@ describe('componerDependencias — contribuyentes', () => {
         expect(componer(crearEjecutarFalso({ ramaBase: 'local' })).repositorio.refRamaBase('main')).toBe('refs/heads/main');
     });
 });
+
+describe('ayudas — init y BOARD_LANGUAGE', () => {
+    test('las dos ayudas dicen que los mensajes de init siguen BOARD_LANGUAGE', () => {
+        expect(AYUDA).toContain('Sus mensajes siguen BOARD_LANGUAGE.');
+        expect(HELP).toContain('Its messages follow BOARD_LANGUAGE.');
+    });
+});
