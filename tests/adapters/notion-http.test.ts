@@ -659,17 +659,16 @@ describe('crearClienteNotion — crearBase', () => {
         expect(llamadas).toEqual([{ metodo: 'POST', ruta: '/v1/databases', cuerpo, version: '2025-09-03' }]);
     });
 
-    test('si la respuesta no trae data_sources, los lee de la base creada', async () => {
+    test('si la respuesta no trae data_sources, devuelve solo el ID de la base, sin otra llamada', async () => {
         const rutas: string[] = [];
         const fetchFalso: FetchInyectado = async (url, init) => {
             rutas.push(`${init.method} ${new URL(url).pathname}`);
-            if (init.method === 'POST') return respuestaFalsa(200, { object: 'database', id: 'db-1' });
-            return respuestaFalsa(200, { data_sources: [{ id: 'ds-9' }] });
+            return respuestaFalsa(200, { object: 'database', id: 'db-1' });
         };
         const cliente = crearClienteNotion(fetchFalso, 'tok', async () => {});
 
-        await expect(cliente.crearBase(cuerpo)).resolves.toEqual({ databaseId: 'db-1', dataSourceId: 'ds-9' });
-        expect(rutas).toEqual(['POST /v1/databases', 'GET /v1/databases/db-1']);
+        await expect(cliente.crearBase(cuerpo)).resolves.toEqual({ databaseId: 'db-1', dataSourceId: undefined });
+        expect(rutas).toEqual(['POST /v1/databases']);
     });
 
     test('es una escritura no idempotente: un 5xx no se reintenta (crearía dos bases)', async () => {

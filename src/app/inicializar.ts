@@ -242,7 +242,7 @@ async function crearYValidar<C extends string>(
 ): Promise<{ databaseId: string; dataSourceId: string } | null> {
     const { esquema, titulo, idioma, paginaPadreId } = entidad;
     dependencias.log(textos.creando(titulo));
-    let creada: { databaseId: string; dataSourceId: string };
+    let creada: { databaseId: string; dataSourceId: string | undefined };
     try {
         creada = await cliente.crearBase(
             construirCuerpoCrearBase(esquema, idioma, {
@@ -260,9 +260,12 @@ async function crearYValidar<C extends string>(
 
     const destinos: Partial<Record<C, string>> = {};
     if (relacion) destinos[relacion.clave] = relacion.dataSourceId;
+    // Desde acá la base ya existe: toda falla avisa cómo no duplicarla.
+    let dataSourceId: string;
     let problemas: PropiedadInvalida[];
     try {
-        problemas = validarEsquemaEntidad(esquema, await cliente.obtenerEsquema(creada.dataSourceId), idioma, destinos);
+        dataSourceId = creada.dataSourceId ?? (await cliente.obtenerDataSourceId(creada.databaseId));
+        problemas = validarEsquemaEntidad(esquema, await cliente.obtenerEsquema(dataSourceId), idioma, destinos);
     } catch (error) {
         dependencias.error(textos.errorLectura(titulo, mensajeDe(error)));
         dependencias.error(textos.yaCreada(titulo, creada.databaseId));
@@ -273,7 +276,7 @@ async function crearYValidar<C extends string>(
         dependencias.error(textos.yaCreada(titulo, creada.databaseId));
         return null;
     }
-    return creada;
+    return { databaseId: creada.databaseId, dataSourceId };
 }
 
 /** Corre `init`. Devuelve el código de salida: 0 si se crearon y validaron

@@ -341,3 +341,43 @@ describe('inicializar — fallas después de crear una base (advisories del veri
         expect(p.escritos).toEqual([WORKFLOW, 'odd/tasks/example-feature.md']);
     });
 });
+
+describe('inicializar — data source que Notion no devuelve al crear (review R3)', () => {
+    test('lo lee de la base creada y sigue', async () => {
+        const p = preparar();
+        const base = p.dependencias.crearClienteNotion('x');
+        const leidos: string[] = [];
+        p.dependencias.crearClienteNotion = () => ({
+            ...base,
+            crearBase: async (cuerpo) => ({ ...(await base.crearBase(cuerpo)), dataSourceId: undefined }),
+            obtenerDataSourceId: async (databaseId) => {
+                leidos.push(databaseId);
+                return 'ds-1';
+            },
+        });
+
+        const codigo = await inicializar({ paginaPadre: PAGINA, conTareas: false }, p.dependencias);
+
+        expect(codigo).toBe(0);
+        expect(leidos).toEqual(['db1'.padEnd(32, '0')]);
+    });
+
+    test('si esa lectura falla, avisa que la base ya quedó creada', async () => {
+        const p = preparar();
+        const base = p.dependencias.crearClienteNotion('x');
+        p.dependencias.crearClienteNotion = () => ({
+            ...base,
+            crearBase: async (cuerpo) => ({ ...(await base.crearBase(cuerpo)), dataSourceId: undefined }),
+            obtenerDataSourceId: () => Promise.reject(new Error('timeout')),
+        });
+
+        const codigo = await inicializar({ paginaPadre: PAGINA, conTareas: false }, p.dependencias);
+
+        expect(codigo).toBe(1);
+        const errores = textoDe(p.errores);
+        expect(errores).toContain('No se pudo leer el esquema de la base "Tablero de features": timeout');
+        expect(errores).toContain(`ya quedó creada (${'db1'.padEnd(32, '0')})`);
+        expect(errores).not.toContain('compartida con la integración');
+        expect(p.escritos).toEqual([]);
+    });
+});
