@@ -2,6 +2,7 @@
  * Puerto hacia Notion: el `fetch` inyectable, el reloj de espera y el
  * cliente que usa la orquestación.
  */
+import type { CuerpoCrearBase } from '../core/creacion-base';
 import type { PropiedadEsquemaNotion, PropiedadesNotionBrutas, TareaDocumento } from '../core/types';
 
 export type FetchInyectado = (
@@ -38,4 +39,8 @@ export interface ClienteNotion {
     ): Promise<string>;
     actualizarPropiedades(pageId: string, propiedades: PropiedadesNotionBrutas): Promise<void>;
     reescribirCuerpo(pageId: string, tareas: TareaDocumento[]): Promise<void>;
+    /** Crea una base (con su primer data source y su primera vista) como
+     *  hija de una página. Escritura NO idempotente: solo un 429 se
+     *  reintenta. */
+    crearBase(cuerpo: CuerpoCrearBase): Promise<{ databaseId: string; dataSourceId: string }>;
 }

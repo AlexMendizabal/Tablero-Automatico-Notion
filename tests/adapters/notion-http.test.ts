@@ -10,6 +10,7 @@
  */
 import { type ClienteNotion, type Dormir, type FetchInyectado } from '../../src/ports/notion';
 import { crearClienteNotion } from '../../src/adapters/notion-http';
+import type { CuerpoCrearBase } from '../../src/core/creacion-base';
 import {
     crearNotionFalsoCompleto,
     ESQUEMA_CORRECTO_NOTION,
@@ -627,5 +628,72 @@ describe('crearClienteNotion.crearPagina — recorte de texto y alta en lotes (f
         expect(notionFalso.llamadas.crearPagina).toBe(1);
         expect(notionFalso.llamadas.agregarHijos).toBe(2); // 150 restantes → lotes de 100 + 50
         expect(notionFalso.paginas.get(pageId)!.hijos).toHaveLength(250);
+    });
+});
+
+// ---------------------------------------------------------------------------
+// crearClienteNotion — crearBase (init)
+// ---------------------------------------------------------------------------
+
+describe('crearClienteNotion — crearBase', () => {
+    const cuerpo: CuerpoCrearBase = {
+        parent: { type: 'page_id', page_id: 'pagina-1' },
+        title: [{ type: 'text', text: { content: 'Tablero' } }],
+        initial_data_source: { properties: { Feature: { title: {} } } },
+    };
+
+    test('hace POST /v1/databases con el cuerpo y devuelve la base y su data source', async () => {
+        const llamadas: Array<{ metodo: string; ruta: string; cuerpo: unknown; version: string | undefined }> = [];
+        const fetchFalso: FetchInyectado = async (url, init) => {
+            llamadas.push({
+                metodo: init.method,
+                ruta: new URL(url).pathname,
+                cuerpo: init.body === undefined ? undefined : JSON.parse(init.body),
+                version: init.headers['Notion-Version'],
+            });
+            return respuestaFalsa(200, { object: 'database', id: 'db-1', data_sources: [{ id: 'ds-1', name: 'T' }] });
+        };
+        const cliente = crearClienteNotion(fetchFalso, 'tok', async () => {});
+
+        await expect(cliente.crearBase(cuerpo)).resolves.toEqual({ databaseId: 'db-1', dataSourceId: 'ds-1' });
+        expect(llamadas).toEqual([{ metodo: 'POST', ruta: '/v1/databases', cuerpo, version: '2025-09-03' }]);
+    });
+
+    test('si la respuesta no trae data_sources, los lee de la base creada', async () => {
+        const rutas: string[] = [];
+        const fetchFalso: FetchInyectado = async (url, init) => {
+            rutas.push(`${init.method} ${new URL(url).pathname}`);
+            if (init.method === 'POST') return respuestaFalsa(200, { object: 'database', id: 'db-1' });
+            return respuestaFalsa(200, { data_sources: [{ id: 'ds-9' }] });
+        };
+        const cliente = crearClienteNotion(fetchFalso, 'tok', async () => {});
+
+        await expect(cliente.crearBase(cuerpo)).resolves.toEqual({ databaseId: 'db-1', dataSourceId: 'ds-9' });
+        expect(rutas).toEqual(['POST /v1/databases', 'GET /v1/databases/db-1']);
+    });
+
+    test('es una escritura no idempotente: un 5xx no se reintenta (crearía dos bases)', async () => {
+        let intentos = 0;
+        const fetchFalso: FetchInyectado = async () => {
+            intentos++;
+            return respuestaFalsa(503, { code: 'service_unavailable' });
+        };
+        const cliente = crearClienteNotion(fetchFalso, 'tok', async () => {});
+
+        await expect(cliente.crearBase(cuerpo)).rejects.toThrow(/503/);
+        expect(intentos).toBe(1);
+    });
+
+    test('un 429 sí se reintenta: Notion confirma que no aplicó nada', async () => {
+        let intentos = 0;
+        const fetchFalso: FetchInyectado = async () => {
+            intentos++;
+            if (intentos === 1) return respuestaFalsa(429, { code: 'rate_limited' }, { 'retry-after': '1' });
+            return respuestaFalsa(200, { id: 'db-1', data_sources: [{ id: 'ds-1' }] });
+        };
+        const cliente = crearClienteNotion(fetchFalso, 'tok', async () => {});
+
+        await expect(cliente.crearBase(cuerpo)).resolves.toEqual({ databaseId: 'db-1', dataSourceId: 'ds-1' });
+        expect(intentos).toBe(2);
     });
 });
