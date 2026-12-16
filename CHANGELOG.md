@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `tablero-notion init --parent <page URL or ID> [--with-tasks]` creates the
+  Features database (and, with `--with-tasks`, the Tasks database with its
+  `Feature` relation) under a Notion page, with the exact schema the sync
+  validates, and checks the created schema with that same validator. It
+  writes `.github/workflows/tablero-notion.yml` and an example feature
+  document without overwriting existing files, and prints the IDs and next
+  steps. Its messages follow `BOARD_LANGUAGE`.
+
+### Changed
+
+- `tsconfig.json` enables `isolatedModules` and sets `rootDir`, which
+  TypeScript 6 and ts-jest need with the `node16` module setting. The
+  compiled output does not change.
+
 ## [2.1.0] - 2026-12-15
 
 Live progress from branches, and a CLI that answers `--help` and `--version`.

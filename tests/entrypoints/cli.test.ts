@@ -7,7 +7,7 @@
  * `process.argv[1]`); el CLI real se prueba en un proceso aparte.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -213,6 +213,74 @@ describe('CLI real (proceso aparte)', () => {
                 'Unknown option: --foo. Use --help to see the available options.\n',
         });
     }, 60_000);
+
+    test('init sin --parent sale con 1 y lo pide en los dos idiomas', () => {
+        expect(correr('init')).toEqual({
+            codigo: 1,
+            stdout: '',
+            stderr:
+                'init necesita --parent con la URL o el ID de una página de Notion.\n' +
+                'init needs --parent with the URL or ID of a Notion page.\n',
+        });
+    }, 60_000);
+
+    test('init sin NOTION_TOKEN sale con 1 antes de llamar a Notion y no escribe archivos', () => {
+        const resultado = correr('init', '--parent', 'a1b2c3d4e5f67890a1b2c3d4e5f67890');
+        expect(resultado.codigo).toBe(1);
+        expect(resultado.stderr).toContain('Falta NOTION_TOKEN');
+        expect(readdirSync(directorioVacio)).toEqual([]);
+    }, 60_000);
+});
+
+describe('interpretarArgumentos — init', () => {
+    test('init --parent <valor> pide la inicialización sin Tareas', () => {
+        expect(interpretarArgumentos(['init', '--parent', 'https://notion.so/p-abc'])).toEqual({
+            tipo: 'init',
+            paginaPadre: 'https://notion.so/p-abc',
+            conTareas: false,
+        });
+    });
+
+    test('acepta --parent=<valor> y --with-tasks en cualquier orden', () => {
+        expect(interpretarArgumentos(['init', '--with-tasks', '--parent=abc'])).toEqual({
+            tipo: 'init',
+            paginaPadre: 'abc',
+            conTareas: true,
+        });
+    });
+
+    test('sin --parent, o con --parent vacío, falta el padre', () => {
+        expect(interpretarArgumentos(['init'])).toEqual({ tipo: 'falta-padre' });
+        expect(interpretarArgumentos(['init', '--with-tasks', '--parent'])).toEqual({ tipo: 'falta-padre' });
+        expect(interpretarArgumentos(['init', '--parent='])).toEqual({ tipo: 'falta-padre' });
+    });
+
+    test('las opciones que init no conoce (incluida --dry-run) son desconocidas', () => {
+        expect(interpretarArgumentos(['init', '--parent', 'abc', '--dry-run', '-x'])).toEqual({
+            tipo: 'desconocidas',
+            opciones: ['--dry-run', '-x'],
+        });
+    });
+
+    test('la ayuda y --version siguen ganando con init', () => {
+        expect(interpretarArgumentos(['init', '--help'])).toEqual({ tipo: 'ayuda', idioma: 'en' });
+        expect(interpretarArgumentos(['init', '--version'])).toEqual({ tipo: 'version' });
+    });
+
+    test('--with-tasks fuera de init sigue siendo una opción desconocida', () => {
+        expect(interpretarArgumentos(['--with-tasks'])).toEqual({ tipo: 'desconocidas', opciones: ['--with-tasks'] });
+    });
+});
+
+describe('ayudas — init', () => {
+    test.each([
+        ['AYUDA', AYUDA],
+        ['HELP', HELP],
+    ])('%s documenta init, --parent y --with-tasks', (_nombre, texto) => {
+        for (const fragmento of ['tablero-notion init --parent', '--with-tasks', 'NOTION_TOKEN']) {
+            expect(texto).toContain(fragmento);
+        }
+    });
 });
 
 describe('componerDependencias — contribuyentes', () => {

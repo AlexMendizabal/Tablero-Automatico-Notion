@@ -51,3 +51,10 @@ export function cargarCredenciales(raizRepo: string): Credenciales | null {
 export function leerBoardLanguage(): string | undefined {
     return process.env.BOARD_LANGUAGE;
 }
+
+/** `NOTION_TOKEN` para `init` (entorno o `.env` de `raizRepo`), o `null` si
+ *  falta. Carga el `.env`, así que `BOARD_LANGUAGE` se lee después. */
+export function cargarToken(raizRepo: string): string | null {
+    dotenv.config({ path: path.resolve(raizRepo, '.env') });
+    return process.env.NOTION_TOKEN || null;
+}

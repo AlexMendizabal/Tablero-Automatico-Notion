@@ -4,6 +4,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+import type { ArchivosRepositorio } from '../ports/archivos';
+
 // ---------------------------------------------------------------------------
 // Capa de E/S — documentos ODD
 // ---------------------------------------------------------------------------
@@ -45,4 +47,18 @@ export function listarDocumentosODD(
         slug: archivo.replace(/\.md$/i, ''),
         contenido: fs.readFileSync(path.join(carpeta, archivo), 'utf8'),
     }));
+}
+
+/** Archivos del repositorio para `init`: rutas relativas a `raizRepo`, con
+ *  `/` como separador. `escribir` crea las carpetas que falten. */
+export function crearArchivosRepositorio(raizRepo: string): ArchivosRepositorio {
+    const absoluta = (rutaRelativa: string) => path.join(raizRepo, ...rutaRelativa.split('/'));
+    return {
+        existe: (rutaRelativa) => fs.existsSync(absoluta(rutaRelativa)),
+        escribir: (rutaRelativa, contenido) => {
+            const ruta = absoluta(rutaRelativa);
+            fs.mkdirSync(path.dirname(ruta), { recursive: true });
+            fs.writeFileSync(ruta, contenido, 'utf8');
+        },
+    };
 }

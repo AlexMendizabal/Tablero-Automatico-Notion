@@ -176,6 +176,31 @@ input in the action). Without it, tasks are still validated but not written.
 
 ## Create the Notion database
 
+### With `init` (recommended)
+
+1. Create an **internal integration** at <https://www.notion.so/developers>
+   with read, update and insert content capabilities, and put its token in
+   `NOTION_TOKEN` (environment or `.env`).
+2. Create (or pick) a Notion page that will hold the board and share it with
+   the integration: the page `•••` menu → **Connections**.
+3. From the repository root:
+
+   ```bash
+   npx tablero-notion init --parent <page URL>               # Features only
+   npx tablero-notion init --parent <page URL> --with-tasks  # Tasks too
+   ```
+
+`init` creates the Features database (and, with `--with-tasks`, the
+[Tasks](#advanced-tasks-optional) database with its relation) with every
+column below in the `BOARD_LANGUAGE` language, reads its schema back and
+validates it the same way the sync does. Then it writes
+`.github/workflows/tablero-notion.yml` and an example document in the
+features folder, without overwriting existing files, and prints the IDs and
+the next steps (`.env` variables and repository secrets). Its messages follow
+`BOARD_LANGUAGE`.
+
+### By hand
+
 1. Go to <https://www.notion.so/developers> and create an **internal
    integration** for the workspace, with the **read, update and insert
    content** capabilities. Without all three, the script cannot read the

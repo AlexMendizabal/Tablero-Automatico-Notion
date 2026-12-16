@@ -16,11 +16,12 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 
+import { inicializar } from '../app/inicializar';
 import { sincronizar } from '../app/sincronizar';
 import type { AjustesProyecto } from '../core/ajustes';
 import type { Idioma } from '../core/i18n';
-import { AJUSTES_PROYECTO, cargarCredenciales, leerBoardLanguage } from '../adapters/config';
-import { listarDocumentosODD } from '../adapters/fs-node';
+import { AJUSTES_PROYECTO, cargarCredenciales, cargarToken, leerBoardLanguage } from '../adapters/config';
+import { crearArchivosRepositorio, listarDocumentosODD } from '../adapters/fs-node';
 import { obtenerAutoresDePR, obtenerOwnerRepo, obtenerPRs } from '../adapters/gh-cli';
 import {
     obtenerAutoresDeCommit,
@@ -112,6 +113,15 @@ Uso:
   --help      Muestra esta ayuda en inglés.
   --version   Muestra la versión instalada.
 
+Crear el tablero (una sola vez):
+  tablero-notion init --parent <URL o ID de una página de Notion> [--with-tasks]
+              Crea en Notion la base de Features como hija de esa página
+              (compartida con la integración), escribe el workflow
+              .github/workflows/tablero-notion.yml y un documento de ejemplo
+              sin pisar archivos existentes, e imprime los próximos pasos.
+              Necesita NOTION_TOKEN.
+  --with-tasks  Con init: crea también la base de Tareas.
+
 Variables de entorno requeridas (salvo con --dry-run):
   NOTION_TOKEN
   NOTION_TABLERO_DB_ID
@@ -145,6 +155,15 @@ Usage:
   --ayuda     Shows this help in Spanish (also -h).
   --version   Prints the installed version.
 
+Create the board (once):
+  tablero-notion init --parent <URL or ID of a Notion page> [--with-tasks]
+              Creates the Features database in Notion as a child of that
+              page (shared with the integration), writes the workflow
+              .github/workflows/tablero-notion.yml and an example document
+              without overwriting existing files, and prints the next steps.
+              Needs NOTION_TOKEN. Its messages follow BOARD_LANGUAGE.
+  --with-tasks  With init: also creates the Tasks database.
+
 The console output of a sync is in Spanish. BOARD_LANGUAGE only sets the
 language of the Notion board.
 
@@ -167,19 +186,49 @@ export type AccionCli =
     | { tipo: 'ayuda'; idioma: Idioma }
     | { tipo: 'version' }
     | { tipo: 'desconocidas'; opciones: string[] }
-    | { tipo: 'sincronizar'; dryRun: boolean };
+    | { tipo: 'sincronizar'; dryRun: boolean }
+    | { tipo: 'init'; paginaPadre: string; conTareas: boolean }
+    | { tipo: 'falta-padre' };
 
 const BANDERAS_AYUDA: Record<string, Idioma> = { '--ayuda': 'es', '-h': 'es', '--help': 'en' };
 const OPCIONES_CONOCIDAS = new Set([...Object.keys(BANDERAS_AYUDA), '--version', '--dry-run']);
 
+/** Opciones de `init` (sin el subcomando): `--parent <valor>` o
+ *  `--parent=<valor>`, y `--with-tasks`. */
+function interpretarInit(argumentos: string[]): AccionCli {
+    let paginaPadre = '';
+    let conTareas = false;
+    const desconocidas: string[] = [];
+    for (let i = 0; i < argumentos.length; i++) {
+        const argumento = argumentos[i];
+        if (argumento === '--with-tasks') {
+            conTareas = true;
+        } else if (argumento === '--parent') {
+            const siguiente = argumentos[i + 1];
+            if (siguiente !== undefined && !siguiente.startsWith('-')) {
+                paginaPadre = siguiente;
+                i++;
+            }
+        } else if (argumento.startsWith('--parent=')) {
+            paginaPadre = argumento.slice('--parent='.length);
+        } else {
+            desconocidas.push(argumento);
+        }
+    }
+    if (desconocidas.length > 0) return { tipo: 'desconocidas', opciones: desconocidas };
+    if (paginaPadre === '') return { tipo: 'falta-padre' };
+    return { tipo: 'init', paginaPadre, conTareas };
+}
+
 /** Interpreta los argumentos, en este orden de precedencia: la ayuda (la
  *  primera bandera de ayuda elige el idioma: `--help` inglés, `--ayuda` y
- *  `-h` español), `--version`, las opciones desconocidas y, si no hubo
- *  nada de eso, la sincronización. */
+ *  `-h` español), `--version`, el subcomando `init` (ver `interpretarInit`),
+ *  las opciones desconocidas y, si no hubo nada de eso, la sincronización. */
 export function interpretarArgumentos(argumentos: string[]): AccionCli {
     const ayuda = argumentos.find((a) => Object.hasOwn(BANDERAS_AYUDA, a));
     if (ayuda !== undefined) return { tipo: 'ayuda', idioma: BANDERAS_AYUDA[ayuda] };
     if (argumentos.includes('--version')) return { tipo: 'version' };
+    if (argumentos[0] === 'init') return interpretarInit(argumentos.slice(1));
     const desconocidas = argumentos.filter((a) => !OPCIONES_CONOCIDAS.has(a));
     if (desconocidas.length > 0) return { tipo: 'desconocidas', opciones: desconocidas };
     return { tipo: 'sincronizar', dryRun: argumentos.includes('--dry-run') };
@@ -210,12 +259,40 @@ function principal(argumentos: string[]): void {
         console.error(`Unknown option: ${lista}. Use --help to see the available options.`);
         process.exit(1);
     }
-    const { dryRun } = accion;
+    if (accion.tipo === 'falta-padre') {
+        // Todavía no se leyó el .env (ni BOARD_LANGUAGE): en los dos idiomas.
+        console.error('init necesita --parent con la URL o el ID de una página de Notion.');
+        console.error('init needs --parent with the URL or ID of a Notion page.');
+        process.exit(1);
+    }
 
     const raizRepo = process.cwd();
+    const fetchInyectado: FetchInyectado = (url, init) => fetch(url, init as RequestInit);
+
+    if (accion.tipo === 'init') {
+        inicializar(
+            { paginaPadre: accion.paginaPadre, conTareas: accion.conTareas },
+            {
+                cargarToken: () => cargarToken(raizRepo),
+                leerBoardLanguage,
+                crearClienteNotion: (token) => crearClienteNotion(fetchInyectado, token, dormirPorDefecto),
+                ajustes: AJUSTES_PROYECTO,
+                archivos: crearArchivosRepositorio(raizRepo),
+                log: (linea) => console.log(linea),
+                error: (linea) => console.error(linea),
+            },
+        )
+            .then((codigo) => process.exit(codigo))
+            .catch((error: unknown) => {
+                console.error(`Error: ${error instanceof Error ? error.message : String(error)}`);
+                process.exit(1);
+            });
+        return;
+    }
+    const { dryRun } = accion;
+
     const ejecutar: EjecutarComando = (comando, args) =>
         execFileSync(comando, args, { encoding: 'utf8', cwd: raizRepo, maxBuffer: 1024 * 1024 * 32 });
-    const fetchInyectado: FetchInyectado = (url, init) => fetch(url, init as RequestInit);
 
     sincronizar(
         { dryRun },
