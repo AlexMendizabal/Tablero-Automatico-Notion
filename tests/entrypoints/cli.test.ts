@@ -7,7 +7,7 @@
  * `process.argv[1]`); el CLI real se prueba en un proceso aparte.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -341,4 +341,57 @@ describe('ayudas — init y BOARD_LANGUAGE', () => {
         expect(AYUDA).toContain('Sus mensajes siguen BOARD_LANGUAGE.');
         expect(HELP).toContain('Its messages follow BOARD_LANGUAGE.');
     });
+});
+
+describe('ayudas — paridad entre idiomas (review R2)', () => {
+    /** Opciones (`--x`, `-h`) y variables de entorno que nombra una ayuda. */
+    const nombrados = (texto: string) =>
+        [...new Set(texto.match(/(?<![\w-])(--[a-z][a-z-]*|-h\b|[A-Z][A-Z0-9]*_[A-Z0-9_]+)/g) ?? [])].sort();
+
+    test('AYUDA y HELP nombran las mismas opciones y variables de entorno', () => {
+        expect(nombrados(HELP)).toEqual(nombrados(AYUDA));
+        expect(nombrados(AYUDA)).toEqual(expect.arrayContaining(['--dry-run', '--parent', 'NOTION_TOKEN']));
+    });
+});
+
+describe('cli compilado — --version (review R3)', () => {
+    const raiz = path.join(__dirname, '..', '..');
+    let destino = '';
+
+    beforeAll(() => {
+        destino = mkdtempSync(path.join(tmpdir(), 'tablero-dist-'));
+        const tsc = require.resolve('typescript/bin/tsc');
+        const build = spawnSync(
+            process.execPath,
+            [tsc, '-p', path.join(raiz, 'tsconfig.build.json'), '--outDir', path.join(destino, 'dist')],
+            { encoding: 'utf8' },
+        );
+        if (build.status !== 0) throw new Error(`tsc falló: ${build.stdout}${build.stderr}`);
+    }, 180_000);
+
+    afterAll(() => {
+        if (destino) rmSync(destino, { recursive: true, force: true });
+    });
+
+    const correrDist = (...argumentos: string[]) => {
+        const r = spawnSync(process.execPath, [path.join(destino, 'dist', 'entrypoints', 'cli.js'), ...argumentos], {
+            cwd: destino,
+            encoding: 'utf8',
+            env: { ...process.env, NODE_PATH: path.join(raiz, 'node_modules') },
+        });
+        return { codigo: r.status, stdout: r.stdout, stderr: r.stderr };
+    };
+
+    test('sin package.json junto a dist/, sale con 1 y un mensaje claro, sin stack trace', () => {
+        const r = correrDist('--version');
+        expect(r.codigo).toBe(1);
+        expect(r.stdout).toBe('');
+        expect(r.stderr).toMatch(/^No se pudo leer la versión del paquete \(.*package\.json\)\.\n$/);
+    }, 60_000);
+
+    test('con package.json en la raíz del paquete, imprime su versión', () => {
+        const { version } = JSON.parse(readFileSync(path.join(raiz, 'package.json'), 'utf8')) as { version: string };
+        writeFileSync(path.join(destino, 'package.json'), JSON.stringify({ version }));
+        expect(correrDist('--version')).toEqual({ codigo: 0, stdout: `${version}\n`, stderr: '' });
+    }, 60_000);
 });

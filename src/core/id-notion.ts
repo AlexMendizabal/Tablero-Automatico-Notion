@@ -56,3 +56,13 @@ export function normalizarIdBaseNotion(
     if (id === null) return { ok: false, error: mensajeIdBaseInvalido(variable) };
     return { ok: true, id };
 }
+
+/**
+ * El ID de una página de Notion (el padre de `init --parent`). Páginas y
+ * bases comparten formato de ID (32 hex) y de URL, así que se normaliza
+ * igual que el de una base; por eso tampoco puede distinguirlas: si llega la
+ * URL de una base, el error lo da Notion al crear.
+ */
+export function normalizarIdPaginaNotion(valor: string): ResultadoNormalizacionId {
+    return normalizarIdBaseNotion(valor, '--parent');
+}
