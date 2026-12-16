@@ -180,6 +180,31 @@ igual, pero no se escriben.
 
 ## Crear la base en Notion
 
+### Con `init` (recomendado)
+
+1. Crear una **integración interna** en <https://www.notion.so/developers>,
+   con capacidades de lectura, actualización e inserción de contenido, y
+   guardar su token en `NOTION_TOKEN` (entorno o `.env`).
+2. Crear (o elegir) una página de Notion que va a contener el tablero y
+   compartirla con la integración: menú `•••` de la página → **Connections**
+   (Conexiones).
+3. Desde la raíz del repositorio:
+
+   ```bash
+   npx tablero-notion init --parent <URL de la página>               # solo Features
+   npx tablero-notion init --parent <URL de la página> --with-tasks  # también Tareas
+   ```
+
+`init` crea la base de Features (y, con `--with-tasks`, la de
+[Tareas](#tareas-avanzadas-opcional) con su relación) con todas las columnas
+de abajo en el idioma de `BOARD_LANGUAGE`, relee su esquema y lo valida igual
+que el sync. Después escribe `.github/workflows/tablero-notion.yml` y un
+documento de ejemplo en la carpeta de features, sin pisar archivos que ya
+existan, e imprime los IDs y los próximos pasos (variables del `.env` y
+secrets del repositorio). Sus mensajes siguen `BOARD_LANGUAGE`.
+
+### A mano
+
 1. Ingresar a <https://www.notion.so/developers> y crear una **integración
    interna** para el workspace, con capacidades de **lectura, actualización
    e inserción de contenido**. Sin esas tres, el script no puede leer el

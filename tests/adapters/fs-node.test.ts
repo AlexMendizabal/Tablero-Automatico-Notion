@@ -12,7 +12,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { listarDocumentosODD } from '../../src/adapters/fs-node';
+import { crearArchivosRepositorio, listarDocumentosODD } from '../../src/adapters/fs-node';
 
 import '../helpers/aislar-board-language';
 
@@ -87,5 +87,22 @@ describe('listarDocumentosODD — carpeta opcional', () => {
         fs.writeFileSync(path.join(raiz, 'odd', 'tareas'), 'soy un archivo');
 
         expect(() => listarDocumentosODD(raiz, 'odd/tareas', { opcional: true })).toThrow(/odd\/tareas/);
+    });
+});
+
+describe('crearArchivosRepositorio', () => {
+    test('escribe un archivo creando sus carpetas, relativo a la raíz, y después existe', () => {
+        const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'tablero-archivos-'));
+        try {
+            const archivos = crearArchivosRepositorio(raiz);
+            expect(archivos.existe('.github/workflows/x.yml')).toBe(false);
+
+            archivos.escribir('.github/workflows/x.yml', 'contenido\n');
+
+            expect(archivos.existe('.github/workflows/x.yml')).toBe(true);
+            expect(fs.readFileSync(path.join(raiz, '.github', 'workflows', 'x.yml'), 'utf8')).toBe('contenido\n');
+        } finally {
+            fs.rmSync(raiz, { recursive: true, force: true });
+        }
     });
 });

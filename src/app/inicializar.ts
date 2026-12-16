@@ -16,6 +16,7 @@ import { type Idioma, resolverIdiomaTablero } from '../core/i18n';
 import { normalizarIdBaseNotion } from '../core/id-notion';
 import { validarEsquemaEntidad } from '../core/schema';
 import type { Estado, PropiedadInvalida } from '../core/types';
+import type { ArchivosRepositorio } from '../ports/archivos';
 import type { ClienteNotion } from '../ports/notion';
 
 export interface OpcionesInicializar {
@@ -23,13 +24,6 @@ export interface OpcionesInicializar {
     paginaPadre: string;
     /** `--with-tasks`: crear también la base de Tareas. */
     conTareas: boolean;
-}
-
-/** Archivos del repositorio, por ruta relativa a su raíz (con `/`). */
-export interface ArchivosRepositorio {
-    existe(rutaRelativa: string): boolean;
-    /** Escribe el archivo creando sus carpetas. */
-    escribir(rutaRelativa: string, contenido: string): void;
 }
 
 export interface DependenciasInicializar {
