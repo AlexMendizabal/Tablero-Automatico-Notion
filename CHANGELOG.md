@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tsconfig.json` enables `isolatedModules` and sets `rootDir`, which
   TypeScript 6 and ts-jest need with the `node16` module setting. The
   compiled output does not change.
+- `--version` exits with 1 and a one-line message naming the path it tried when
+  it cannot read the package `package.json`, instead of a stack trace.
 
 ## [2.1.0] - 2026-12-15
 

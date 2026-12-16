@@ -236,10 +236,16 @@ export function interpretarArgumentos(argumentos: string[]): AccionCli {
 
 /** Versión del paquete, leída de su `package.json`: dos niveles arriba de
  *  este archivo, tanto en `src/entrypoints/` (tsx) como en
- *  `dist/entrypoints/` (paquete de npm y GitHub Action). */
-function leerVersionPaquete(): string {
-    const rutaPaquete = path.join(__dirname, '..', '..', 'package.json');
-    return (JSON.parse(readFileSync(rutaPaquete, 'utf8')) as { version: string }).version;
+ *  `dist/entrypoints/` (paquete de npm y GitHub Action). Si no se puede
+ *  leer, devuelve la ruta intentada. */
+function leerVersionPaquete(): { version: string } | { ruta: string } {
+    const ruta = path.join(__dirname, '..', '..', 'package.json');
+    try {
+        const { version } = JSON.parse(readFileSync(ruta, 'utf8')) as { version?: unknown };
+        return typeof version === 'string' ? { version } : { ruta };
+    } catch {
+        return { ruta };
+    }
 }
 
 function principal(argumentos: string[]): void {
@@ -249,7 +255,12 @@ function principal(argumentos: string[]): void {
         process.exit(0);
     }
     if (accion.tipo === 'version') {
-        console.log(leerVersionPaquete());
+        const leida = leerVersionPaquete();
+        if ('ruta' in leida) {
+            console.error(`No se pudo leer la versión del paquete (${leida.ruta}).`);
+            process.exit(1);
+        }
+        console.log(leida.version);
         process.exit(0);
     }
     if (accion.tipo === 'desconocidas') {
