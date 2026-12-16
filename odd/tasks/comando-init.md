@@ -1,0 +1,33 @@
+---
+ramas: ["feat/init-command*", "feat/init-*"]
+---
+
+# Comando `tablero-notion init`
+
+**Objetivo:** crear las bases de Notion (y los archivos del repositorio) que necesita el sync, en vez de armar 11 columnas a mano.
+**Rama:** feat/init-command (desde main 2ad946e). **Estrategia de entrega:** stacked-to-main (la que el usuario eligió en features anteriores; pronóstico ~750 líneas). **Tests:** `npm test` (jest) y `npm run typecheck`.
+
+## Specs
+
+- **S1 — Base de Features.** `tablero-notion init --parent <URL o ID de una página de Notion>` crea la base de Features como hija de esa página, con todas las propiedades del esquema de Features (incluida la opcional `Contribuyentes` / `Contributors`) nombradas en el idioma del tablero, y las cuatro opciones de estado. El token sale de `NOTION_TOKEN` (entorno o `.env`). La API de Notion solo acepta una página como padre de una base creada por API (developers.notion.com/reference/create-database).
+- **S2 — Base de Tareas (supuesto).** `--with-tasks` crea además la base de Tareas, con la relación `Feature` apuntando al data source de Features recién creado. Sin la bandera, solo se crea Features.
+- **S3 — Validación.** Después de crear cada base, `init` relee su esquema y lo valida con el mismo validador que usa el sync; imprime el ID de cada base.
+- **S4 — Archivos del repositorio.** `init` escribe `.github/workflows/tablero-notion.yml` (el workflow del sync con la GitHub Action `@v2`) y un documento de feature de ejemplo en la carpeta de features (`TABLERO_CARPETA`). Nunca pisa un archivo existente: lo informa como salteado.
+- **S5 — Próximos pasos.** `init` imprime las variables (`.env`) y los secrets del repositorio a configurar con los IDs creados.
+- **S6 — Errores.** Salen con código 1 y un mensaje claro, antes de llamar a Notion cuando se puede: falta `--parent`, un padre que no es un ID ni una URL de página de Notion, falta `NOTION_TOKEN`, `BOARD_LANGUAGE` inválido, opciones de `init` desconocidas.
+- **S7 — Idioma y documentación (supuesto).** Los mensajes de `init` siguen `BOARD_LANGUAGE` (`es` por defecto, o `en`). La ayuda en español y en inglés, los README y el CHANGELOG documentan `init`.
+- **S8 — Sin regresiones.** Los comandos existentes conservan su comportamiento: el sync, `--dry-run`, `--ayuda`, `-h`, `--help`, `--version` y el mensaje de opción desconocida.
+
+## Tareas
+
+- [x] **T1 — Cuerpo de creación de la base**: función pura que arma el cuerpo de `POST /v1/databases` a partir del esquema de una entidad y un idioma (tipos de propiedad, opciones de estado, relación de Tareas). Specs S1, S2. Ruta: inline.
+- [x] **T2 — Adaptador de Notion**: `crearBase` en el puerto y en el adaptador HTTP (escritura no idempotente, sin reintento salvo 429), que devuelve el ID de la base y el de su data source. Specs S1-S3. Ruta: inline.
+- [ ] **T3 — Orquestación de init**: crear Features (y Tareas), validar los esquemas creados, escribir el workflow y el documento de ejemplo sin pisar nada, imprimir los próximos pasos; errores según S6. Specs S3-S6. Ruta: inline.
+- [ ] **T4 — CLI y documentación**: subcomando `init`, ayuda en español e inglés, README.md, README.en.md, CHANGELOG. Specs S6-S8. Ruta: inline.
+- [ ] **QA1 — Corrida real**: `init --with-tasks` contra una página de prueba en el Notion del usuario; después `--dry-run` y un sync real contra las bases creadas. Specs S1-S5.
+
+## Log
+
+- L1 (2026-12-16) Pedido del usuario, textual: "arranca", en respuesta a esta propuesta, textual: "**Comando `init`** (lo que más fricción saca). Hoy cada usuario arma a mano 11 columnas con nombre y tipo exactos. `tablero-notion init` crearía la base de Notion, el workflow y un documento de ejemplo. Es la feature más grande: primero hay que confirmar en la documentación de Notion cómo se crea una base por API."
+- L2 (2026-12-16) API de Notion (versión 2025-09-03, la del adaptador): `POST /v1/databases` con `parent: {type: "page_id", page_id}`, `title` e `initial_data_source.properties` crea la base, su primer data source y su primera vista en una llamada. La documentación se contradice sobre un padre `workspace`; una página dice que el padre tiene que ser una página, así que `--parent` es obligatorio. Una relación usa `{data_source_id, type: "single_property", single_property: {}}`.
+- L3 (2026-12-16) Reutilización: `esquemaEsperadoEntidad` (src/core/schema.ts) ya da nombre y tipo por idioma para `ESQUEMA_FEATURE` y `ESQUEMA_TAREA`; la validación es `validarEsquemaEntidad`; IDs y URLs pasan por `normalizarIdBaseNotion` (src/core/id-notion.ts). Ruta inline en todas las tareas: son secuenciales (cada una depende de la anterior), sin motivo de escritor delegado.

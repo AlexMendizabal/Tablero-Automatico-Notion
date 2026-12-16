@@ -313,6 +313,18 @@ export function crearClienteNotion(
             return fuentes[0].id;
         },
 
+        async crearBase(cuerpo) {
+            // Crear es NO idempotente: reintentar tras un 5xx o un timeout
+            // podría dejar dos bases. Solo el 429 se reintenta (ver
+            // "solicitarNotion").
+            const db = await pedir('POST', '/databases', false, cuerpo);
+            const databaseId = db.id;
+            if (!databaseId) throw new Error('Notion creó la base pero no devolvió su id.');
+            const fuentes = db.data_sources ?? [];
+            const dataSourceId = fuentes.length > 0 ? fuentes[0].id : await this.obtenerDataSourceId(databaseId);
+            return { databaseId, dataSourceId };
+        },
+
         async obtenerEsquema(dataSourceId) {
             const ds = await pedir('GET', `/data_sources/${dataSourceId}`, true);
             return ds.properties ?? {};
