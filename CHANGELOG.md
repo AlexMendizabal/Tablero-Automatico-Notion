@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-16
+
+Create the Notion board from the command line with `tablero-notion init`.
+
 ### Added
 
 - `tablero-notion init --parent <page URL or ID> [--with-tasks]` creates the
@@ -211,7 +215,8 @@ package.
   requests.
 - Example feature document (`odd/tasks/ejemplo-feature.md`) and test suite.
 
-[Unreleased]: https://github.com/AlexMendizabal/Tablero-Automatico-Notion/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/AlexMendizabal/Tablero-Automatico-Notion/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/AlexMendizabal/Tablero-Automatico-Notion/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/AlexMendizabal/Tablero-Automatico-Notion/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/AlexMendizabal/Tablero-Automatico-Notion/compare/v1.1.0...v2.0.0
 [1.1.0]: https://github.com/AlexMendizabal/Tablero-Automatico-Notion/compare/v1.0.0...v1.1.0
