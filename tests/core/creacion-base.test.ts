@@ -9,23 +9,13 @@ import { ESQUEMA_FEATURE } from '../../src/core/entities/feature';
 import { ESQUEMA_TAREA } from '../../src/core/entities/tarea';
 import type { Idioma } from '../../src/core/i18n';
 import { validarEsquemaEntidad } from '../../src/core/schema';
-import type { PropiedadEsquemaNotion } from '../../src/core/types';
+import { esquemaCreado } from '../helpers/esquema-creado';
 
 const PAGINA = 'a1b2c3d4e5f67890a1b2c3d4e5f67890';
 const DATA_SOURCE_FEATURES = '6c4240a9-a3ce-413e-9fd0-8a51a4d0a49b';
 
 /** El esquema que Notion devolvería para lo creado: tipo y, si es una
  *  relación, su data source destino. */
-function esquemaCreado(propiedades: Record<string, Record<string, unknown>>): Record<string, PropiedadEsquemaNotion> {
-    return Object.fromEntries(
-        Object.entries(propiedades).map(([nombre, propiedad]) => {
-            const [tipo] = Object.keys(propiedad);
-            const relacion = propiedad.relation as { data_source_id?: string } | undefined;
-            return [nombre, relacion ? { type: tipo, relation: { data_source_id: relacion.data_source_id } } : { type: tipo }];
-        }),
-    );
-}
-
 describe('construirCuerpoCrearBase', () => {
     test.each<Idioma>(['es', 'en'])('la base de Features creada pasa la validación del sync (%s)', (idioma) => {
         const cuerpo = construirCuerpoCrearBase(ESQUEMA_FEATURE, idioma, { paginaPadreId: PAGINA, titulo: 'Tablero' });
@@ -102,5 +92,20 @@ describe('construirCuerpoCrearBase', () => {
         expect(() => construirCuerpoCrearBase(ESQUEMA_TAREA, 'es', { paginaPadreId: PAGINA, titulo: 'T' })).toThrow(
             /destinoRelacion/,
         );
+    });
+});
+
+describe('construirCuerpoCrearBase — opciones de estado (review R2)', () => {
+    test('las opciones de estado van solo a la columna estado, no a cualquier select', () => {
+        const conOtroSelect = {
+            ...ESQUEMA_FEATURE,
+            tiposPropiedad: { ...ESQUEMA_FEATURE.tiposPropiedad, slug: 'select' as const },
+        };
+
+        const { properties } = construirCuerpoCrearBase(conOtroSelect, 'es', { paginaPadreId: 'p', titulo: 't' })
+            .initial_data_source;
+
+        expect(properties.Slug).toEqual({ select: {} });
+        expect((properties.Estado.select as { options: unknown[] }).options).toHaveLength(4);
     });
 });

@@ -10,22 +10,12 @@ import { AJUSTES_POR_DEFECTO, type AjustesProyecto } from '../../src/core/ajuste
 import type { CuerpoCrearBase } from '../../src/core/creacion-base';
 import { parsearDocumento } from '../../src/core/parse';
 import type { PropiedadEsquemaNotion } from '../../src/core/types';
+import { esquemaCreado } from '../helpers/esquema-creado';
 import type { ClienteNotion } from '../../src/ports/notion';
 
 const PAGINA = 'a1b2c3d4e5f67890a1b2c3d4e5f67890';
 const URL_PAGINA = `https://www.notion.so/miworkspace/Proyecto-${PAGINA}`;
 const WORKFLOW = '.github/workflows/tablero-notion.yml';
-
-/** El esquema que Notion devuelve para una base creada con `cuerpo`. */
-function esquemaDe(cuerpo: CuerpoCrearBase): Record<string, PropiedadEsquemaNotion> {
-    return Object.fromEntries(
-        Object.entries(cuerpo.initial_data_source.properties).map(([nombre, propiedad]) => {
-            const [tipo] = Object.keys(propiedad);
-            const relacion = propiedad.relation as { data_source_id?: string } | undefined;
-            return [nombre, relacion ? { type: tipo, relation: { data_source_id: relacion.data_source_id } } : { type: tipo }];
-        }),
-    );
-}
 
 interface Escenario {
     token?: string | null;
@@ -55,7 +45,7 @@ function preparar(escenario: Escenario = {}) {
                 throw new Error('Notion respondió 404 (object_not_found) en POST /databases');
             }
             const dataSourceId = `ds-${n}`;
-            esquemas.set(dataSourceId, escenario.esquemaRoto ? { Feature: { type: 'title' } } : esquemaDe(cuerpo));
+            esquemas.set(dataSourceId, escenario.esquemaRoto ? { Feature: { type: 'title' } } : esquemaCreado(cuerpo.initial_data_source.properties));
             return { databaseId: `db${n}`.padEnd(32, '0'), dataSourceId };
         },
         async obtenerEsquema(dataSourceId) {

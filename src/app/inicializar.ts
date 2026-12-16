@@ -13,7 +13,7 @@ import { ESQUEMA_FEATURE } from '../core/entities/feature';
 import { ESQUEMA_TAREA } from '../core/entities/tarea';
 import type { EsquemaEntidad } from '../core/entities/tipos';
 import { type Idioma, resolverIdiomaTablero } from '../core/i18n';
-import { normalizarIdBaseNotion } from '../core/id-notion';
+import { normalizarIdPaginaNotion } from '../core/id-notion';
 import { validarEsquemaEntidad } from '../core/schema';
 import type { Estado, PropiedadInvalida } from '../core/types';
 import type { ArchivosRepositorio } from '../ports/archivos';
@@ -297,7 +297,7 @@ export async function inicializar(opciones: OpcionesInicializar, dependencias: D
         dependencias.error(textos.faltaToken);
         return 1;
     }
-    const padre = normalizarIdBaseNotion(opciones.paginaPadre);
+    const padre = normalizarIdPaginaNotion(opciones.paginaPadre);
     if (!padre.ok) {
         dependencias.error(textos.padreInvalido(opciones.paginaPadre));
         return 1;

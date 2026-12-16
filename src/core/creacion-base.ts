@@ -34,17 +34,22 @@ const OPCIONES_ESTADO: ReadonlyArray<{ estado: Estado; color: string }> = [
     { estado: 'Terminada', color: 'green' },
 ];
 
+/** Clave de la columna del estado derivado, la que lleva las opciones de
+ *  `OPCIONES_ESTADO`. Es la misma en Features y Tareas. */
+const CLAVE_ESTADO = 'estado';
+
 function configuracionPropiedad(
+    clave: string,
     tipo: TipoPropiedadNotion,
     estados: Readonly<Record<Estado, string>>,
     destinoRelacion: string | undefined,
 ): Record<string, unknown> {
+    if (clave === CLAVE_ESTADO && tipo === 'select') {
+        return {
+            select: { options: OPCIONES_ESTADO.map(({ estado, color }) => ({ name: estados[estado], color })) },
+        };
+    }
     switch (tipo) {
-        case 'select':
-            // La única propiedad select es el estado derivado.
-            return {
-                select: { options: OPCIONES_ESTADO.map(({ estado, color }) => ({ name: estados[estado], color })) },
-            };
         case 'number':
             return { number: { format: 'number' } };
         case 'relation':
@@ -66,7 +71,7 @@ export function construirCuerpoCrearBase<C extends string>(
     const properties = Object.fromEntries(
         clavesPropiedad(esquema).map((clave) => [
             textos.propiedades[clave],
-            configuracionPropiedad(esquema.tiposPropiedad[clave], textos.estados, opciones.destinoRelacion),
+            configuracionPropiedad(clave, esquema.tiposPropiedad[clave], textos.estados, opciones.destinoRelacion),
         ]),
     );
     return {

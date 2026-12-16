@@ -8,7 +8,7 @@
  * `validar-rutas-docs.test.ts`), así que mover o editar un archivo del repo
  * no puede volver estos tests rojos por accidente.
  */
-import { normalizarIdBaseNotion } from '../../src/core/id-notion';
+import { normalizarIdBaseNotion, normalizarIdPaginaNotion } from '../../src/core/id-notion';
 
 import '../helpers/aislar-board-language';
 
@@ -91,5 +91,23 @@ describe('normalizarIdBaseNotion — variable de entorno en el mensaje', () => {
             ok: true,
             id: '0123456789abcdef0123456789abcdef',
         });
+    });
+});
+
+describe('normalizarIdPaginaNotion', () => {
+    test('acepta la URL o el ID de una página y devuelve 32 hex en minúscula', () => {
+        const id = 'A1B2C3D4E5F67890A1B2C3D4E5F67890';
+        expect(normalizarIdPaginaNotion(`https://www.notion.so/ws/Proyecto-${id}?pvs=4`)).toEqual({
+            ok: true,
+            id: id.toLowerCase(),
+        });
+        expect(normalizarIdPaginaNotion('a1b2c3d4-e5f6-7890-a1b2-c3d4e5f67890')).toEqual({
+            ok: true,
+            id: 'a1b2c3d4e5f67890a1b2c3d4e5f67890',
+        });
+    });
+
+    test('rechaza lo que no termina en un ID', () => {
+        expect(normalizarIdPaginaNotion('mi-pagina').ok).toBe(false);
     });
 });
